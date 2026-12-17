@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""Painel 'Sistema' (CPU, memoria, GPU, disco, processos) que abre ao clicar na barra.
+Rodar de novo fecha. Fecha tambem com ESC ou ao tirar o mouse de cima."""
+import os, re, sys, signal, subprocess
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gtk, Gdk, GLib, GtkLayerShell
+
+# ---------- abrir/fechar (toggle) ----------
+PIDFILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "system-flyout.pid")
+try:
+    old = int(open(PIDFILE).read())
+    os.kill(old, signal.SIGTERM)
+    os.remove(PIDFILE)
+    sys.exit(0)
+except (FileNotFoundError, ValueError, ProcessLookupError):
+    pass
+import glob
+for pf in glob.glob(os.path.join(os.path.dirname(PIDFILE), "*-flyout.pid")):  # fecha outros paineis abertos
+    try: os.kill(int(open(pf).read()), signal.SIGTERM)
+    except Exception: pass
+    try: os.remove(pf)
+    except Exception: pass
+open(PIDFILE, "w").write(str(os.getpid()))
+
+def cleanup(*_):
+    try: os.remove(PIDFILE)
+    except FileNotFoundError: pass
+    Gtk.main_quit()
+signal.signal(signal.SIGTERM, lambda *a: GLib.idle_add(cleanup))
+
+# ---------- leitura do sistema ----------
+NCPU = os.cpu_count() or 1
+CLK = os.sysconf("SC_CLK_TCK")
+PAGE = os.sysconf("SC_PAGE_SIZE")
+
+def read(p, default=None):
+    try: return open(p).read().strip()
+    except Exception: return default
+
+def hwmon(name):
+    base = "/sys/class/hwmon"
+    for h in os.listdir(base):
+        if read(f"{base}/{h}/name") == name:
+            return f"{base}/{h}"
+    return None
+
+K10 = hwmon("k10temp")
+AMDGPU = hwmon("amdgpu")
+GPUDEV = next((f"/sys/class/drm/{c}/device" for c in sorted(os.listdir("/sys/class/drm"))
+               if re.fullmatch(r"card\d+", c) and os.path.exists(f"/sys/class/drm/{c}/device/gpu_busy_percent")), None)
+
+def cpu_name():
+    for line in open("/proc/cpuinfo"):
+        if line.startswith("model name"):
+            n = line.split(":", 1)[1].strip()
+            return n.replace("AMD ", "").replace(" Processor", "").replace("(R)", "").replace("(TM)", "")
+    return "CPU"
+
+def gpu_name():
+    try:
+        out = subprocess.run(["lspci"], capture_output=True, text=True).stdout
+        for l in out.splitlines():
+            if re.search(r"VGA|3D", l):
+                m = re.search(r"\[(Radeon [^\]/]+|GeForce [^\]/]+)", l)
+                return (m.group(1) if m else l.split(": ", 1)[-1])[:24].strip()
+    except Exception:
+        pass
+    return "GPU"
+
+def cpu_times():
+    res = []
+    for line in open("/proc/stat"):
+        if not line.startswith("cpu"): break
+        v = list(map(int, line.split()[1:]))
+        idle = v[3] + v[4]
+        res.append((sum(v), idle))
+    return res  # [total, cpu0, cpu1, ...]
+
+def meminfo():
+    d = {}
+    for line in open("/proc/meminfo"):
+        k, v = line.split(":", 1)
+        d[k] = int(v.split()[0]) * 1024
+    return d
+
+def procs():
+    out = {}
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit(): continue
+        try:
+            s = open(f"/proc/{pid}/stat").read()
+            comm = s[s.index("(") + 1:s.rindex(")")]
+            f = s[s.rindex(")") + 2:].split()
+            ticks = int(f[11]) + int(f[12])
+            rss = int(open(f"/proc/{pid}/statm").read().split()[1]) * PAGE
+            out[int(pid)] = (comm, ticks, rss)
+        except Exception:
+            continue
+    return out
+
+def disks():
+    seen, res = set(), []
+    for line in open("/proc/mounts"):
+        dev, mnt = line.split()[:2]
+        if not dev.startswith("/dev/") or "loop" in dev or dev in seen: continue
+        seen.add(dev)
+        try:
+            st = os.statvfs(mnt.replace("\\040", " "))
+        except Exception:
+            continue
+        total = st.f_blocks * st.f_frsize
+        used = total - st.f_bfree * st.f_frsize
+        if total < 2 * 1024**3 or mnt.startswith(("/boot", "/efi")): continue  # ignora /boot, EFI e particoes pequenas
+        label = mnt if mnt in ("/", "/home") else os.path.basename(mnt.replace("\\040", " ")) or dev
+        res.append((label, used, total))
+    return res[:4]
+
+def gb(b):  return f"{b / 1024**3:.1f}"
+def size(b):
+    return f"{b / 1024**3:.1f}G" if b >= 1024**3 else f"{b / 1024**2:.0f}M"
+
+# ---------- interface ----------
+CSS = b"""
+* { font-family: "JetBrainsMono Nerd Font", monospace; }
+window { background-color: transparent; }
+#panel {
+  background-color: rgba(12, 18, 28, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.33);
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+.title   { font-size: 15px; font-weight: bold; color: #e0f2fe; }
+.section { font-size: 10px; color: #5f8fae; margin-top: 4px; }
+.info    { font-size: 10px; color: #7dd3fc; }
+.label   { font-size: 11px; color: #cbe7f7; }
+.value   { font-size: 11px; color: #e0f2fe; font-weight: bold; }
+.dim     { font-size: 11px; color: #5f8fae; }
+separator { background-color: rgba(255, 255, 255, 0.08); min-height: 1px; margin: 10px 0 8px 0; }
+progressbar trough   { min-height: 5px; min-width: 40px; background-color: rgba(255,255,255,0.08); border: none; border-radius: 3px; }
+progressbar progress { min-height: 5px; background-color: #38bdf8; border: none; border-radius: 3px; }
+progressbar.warn progress { background-color: #f9c86b; }
+progressbar.crit progress { background-color: #ff6b6b; }
+"""
+
+def lbl(text="", cls="label", xalign=0.0):
+    l = Gtk.Label(label=text, xalign=xalign)
+    l.get_style_context().add_class(cls)
+    return l
+
+def bar():
+    b = Gtk.ProgressBar(valign=Gtk.Align.CENTER, hexpand=True)
+    return b
+
+def setbar(b, frac):
+    frac = max(0.0, min(1.0, frac))
+    b.set_fraction(frac)
+    sc = b.get_style_context()
+    sc.remove_class("warn"); sc.remove_class("crit")
+    if frac >= 0.9: sc.add_class("crit")
+    elif frac >= 0.75: sc.add_class("warn")
+
+def section(box, title):
+    h = Gtk.Box(spacing=6)
+    t = lbl(title.upper(), "section"); h.pack_start(t, False, False, 0)
+    info = lbl("", "info", 1.0); h.pack_end(info, False, False, 0)
+    box.pack_start(h, False, False, 0)
+    return info
+
+def row(grid, r, name):
+    n = lbl(name, "label"); n.set_size_request(92, -1)
+    b = bar()
+    v = lbl("", "value", 1.0); v.set_size_request(96, -1)
+    grid.attach(n, 0, r, 1, 1); grid.attach(b, 1, r, 1, 1); grid.attach(v, 2, r, 1, 1)
+    return n, b, v
+
+def grid():
+    g = Gtk.Grid(column_spacing=12, row_spacing=7)
+    return g
+
+class Flyout(Gtk.Window):
+    def __init__(self):
+        super().__init__()
+        prov = Gtk.CssProvider(); prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        vis = self.get_screen().get_rgba_visual()
+        if vis: self.set_visual(vis)
+        self.set_app_paintable(True)
+
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_namespace(self, "flyout")
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 6)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, 90)
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        panel.set_name("panel"); panel.set_size_request(330, -1)
+        self.add(panel)
+        panel.pack_start(lbl("Sistema", "title"), False, False, 4)
+
+        # CPU
+        self.cpu_info = section(panel, "CPU")
+        g = grid(); panel.pack_start(g, False, False, 0)
+        _, self.cpu_bar, self.cpu_val = row(g, 0, "Total")
+        self.cores = Gtk.DrawingArea(); self.cores.set_size_request(-1, 24)
+        self.cores.connect("draw", self.draw_cores)
+        panel.pack_start(self.cores, False, False, 2)
+        self.core_vals = []
+        panel.pack_start(Gtk.Separator(), False, False, 0)
+
+        # Memoria
+        self.mem_info = section(panel, "Memoria")
+        g = grid(); panel.pack_start(g, False, False, 0)
+        _, self.ram_bar, self.ram_val = row(g, 0, "RAM")
+        _, self.swap_bar, self.swap_val = row(g, 1, "Swap")
+        panel.pack_start(Gtk.Separator(), False, False, 0)
+
+        # GPU
+        self.gpu_info = section(panel, "GPU")
+        g = grid(); panel.pack_start(g, False, False, 0)
+        _, self.gpu_bar, self.gpu_val = row(g, 0, "Uso")
+        _, self.vram_bar, self.vram_val = row(g, 1, "VRAM")
+        panel.pack_start(Gtk.Separator(), False, False, 0)
+
+        # Disco
+        section(panel, "Disco")
+        g = grid(); panel.pack_start(g, False, False, 0)
+        self.disk_rows = []
+        for i, (label, used, total) in enumerate(disks()):
+            _, b, v = row(g, i, label[:12])
+            self.disk_rows.append((b, v))
+        panel.pack_start(Gtk.Separator(), False, False, 0)
+
+        # Processos
+        section(panel, "Processos que mais usam")
+        g = Gtk.Grid(column_spacing=12, row_spacing=6); panel.pack_start(g, False, False, 0)
+        self.proc_rows = []
+        for i in range(5):
+            n = lbl("", "label"); n.set_hexpand(True); n.set_ellipsize(3)
+            c = lbl("", "value", 1.0); c.set_size_request(48, -1)
+            m = lbl("", "dim", 1.0); m.set_size_request(60, -1)
+            g.attach(n, 0, i, 1, 1); g.attach(c, 1, i, 1, 1); g.attach(m, 2, i, 1, 1)
+            self.proc_rows.append((n, c, m))
+
+        self.cpu_name, self.gpu_name = cpu_name(), gpu_name()
+        self.prev_cpu = cpu_times()
+        self.prev_procs = procs()
+        self.core_fracs = [0.0] * (len(self.prev_cpu) - 1)
+
+        # fechar: ESC, ou mouse sai do painel
+        self.connect("key-press-event", lambda w, e: cleanup() if e.keyval == Gdk.KEY_Escape else None)
+        self.inside, self.leave_id = False, None
+        self.connect("enter-notify-event", self.on_enter)
+        self.connect("leave-notify-event", self.on_leave)
+        self.connect("destroy", cleanup)
+
+        self.update(first=True)
+        GLib.timeout_add(1500, self.update)
+
+    def on_enter(self, w, e):
+        self.inside = True
+        if self.leave_id: GLib.source_remove(self.leave_id); self.leave_id = None
+    def on_leave(self, w, e):
+        if e.detail == Gdk.NotifyType.INFERIOR: return
+        if self.inside and not self.leave_id:
+            self.leave_id = GLib.timeout_add(400, cleanup)
+
+    def draw_cores(self, w, cr):
+        n = len(self.core_fracs)
+        if not n: return
+        W, H = w.get_allocated_width(), w.get_allocated_height()
+        gap = 3; bw = (W - gap * (n - 1)) / n
+        for i, f in enumerate(self.core_fracs):
+            x = i * (bw + gap)
+            cr.set_source_rgba(0.22, 0.74, 0.97, 0.10); cr.rectangle(x, 0, bw, H); cr.fill()
+            h = max(1.5, H * f)
+            cr.set_source_rgba(0.22, 0.74, 0.97, 0.95); cr.rectangle(x, H - h, bw, h); cr.fill()
+
+    def update(self, first=False):
+        # CPU
+        cur = cpu_times()
+        fr = []
+        for (t1, i1), (t0, i0) in zip(cur, self.prev_cpu):
+            dt = t1 - t0
+            fr.append(0.0 if dt <= 0 else 1 - (i1 - i0) / dt)
+        total_dt = cur[0][0] - self.prev_cpu[0][0]
+        self.prev_cpu = cur
+        if not first:
+            setbar(self.cpu_bar, fr[0]); self.cpu_val.set_text(f"{fr[0]*100:.0f}%")
+            self.core_fracs = fr[1:]; self.cores.queue_draw()
+        t = read(f"{K10}/temp1_input") if K10 else None
+        self.cpu_info.set_text(f"{self.cpu_name}" + (f" · {int(t)//1000}°C" if t else ""))
+
+        # Memoria
+        m = meminfo()
+        used = m["MemTotal"] - m["MemAvailable"]
+        setbar(self.ram_bar, used / m["MemTotal"])
+        self.ram_val.set_text(f"{gb(used)} / {gb(m['MemTotal'])}G")
+        st = m.get("SwapTotal", 0); su = st - m.get("SwapFree", 0)
+        setbar(self.swap_bar, su / st if st else 0)
+        self.swap_val.set_text(f"{gb(su)} / {gb(st)}G" if st else "sem swap")
+        self.mem_info.set_text(f"{used / m['MemTotal'] * 100:.0f}% em uso")
+
+        # GPU
+        if GPUDEV:
+            busy = int(read(f"{GPUDEV}/gpu_busy_percent", "0") or 0)
+            vu = int(read(f"{GPUDEV}/mem_info_vram_used", "0") or 0)
+            vt = int(read(f"{GPUDEV}/mem_info_vram_total", "1") or 1)
+            setbar(self.gpu_bar, busy / 100); self.gpu_val.set_text(f"{busy}%")
+            setbar(self.vram_bar, vu / vt); self.vram_val.set_text(f"{gb(vu)} / {gb(vt)}G")
+            info = self.gpu_name
+            if AMDGPU:
+                gt = read(f"{AMDGPU}/temp1_input")
+                pw = read(f"{AMDGPU}/power1_average") or read(f"{AMDGPU}/power1_input")
+                if gt: info += f" · {int(gt)//1000}°C"
+                if pw: info += f" · {int(pw)//1_000_000} W"
+            self.gpu_info.set_text(info)
+        else:
+            self.gpu_info.set_text("nao encontrada")
+
+        # Disco (a cada atualizacao, barato)
+        for (b, v), (label, used_d, total_d) in zip(self.disk_rows, disks()):
+            setbar(b, used_d / total_d if total_d else 0)
+            v.set_text(f"{used_d/1024**3:.0f} / {total_d/1024**3:.0f}G")
+
+        # Processos
+        cur_p = procs()
+        if not first and total_dt > 0:
+            rows = []
+            for pid, (comm, ticks, rss) in cur_p.items():
+                prev = self.prev_procs.get(pid)
+                if prev and prev[0] == comm:
+                    rows.append((comm, (ticks - prev[1]) / total_dt * 100, rss))
+            rows.sort(key=lambda r: (r[1], r[2]), reverse=True)
+            for (n, c, mm), r in zip(self.proc_rows, rows[:5]):
+                n.set_text(r[0]); c.set_text(f"{r[1]:.0f}%"); mm.set_text(size(r[2]))
+        self.prev_procs = cur_p
+        if first:
+            GLib.timeout_add(350, self.update)  # 1a leitura rapida pra preencher logo
+            return False
+        return True
+
+win = Flyout()
+win.show_all()
+Gtk.main()

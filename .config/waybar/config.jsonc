@@ -1,0 +1,182 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 34,
+  "spacing": 0,
+  "margin-top": 6,
+  "margin-left": 8,
+  "margin-right": 8,
+  "modules-left": [
+    "hyprland/workspaces"
+  ],
+  "modules-center": [
+    "custom/media-prev",
+    "mpris",
+    "custom/media-next"
+  ],
+  "modules-right": [
+    "idle_inhibitor",
+    "custom/screenshot",
+    "hyprland/language",
+    "cpu",
+    "memory",
+    "network",
+    "pulseaudio",
+    "clock#date",
+    "clock#time",
+    "group/tray-expander",
+    "custom/notifications",
+    "custom/settings",
+    "custom/power"
+  ],
+  "hyprland/workspaces": {
+    "format": "{id}",
+    "on-click": "activate",
+    "persistent-workspaces": {
+      "*": 5
+    }
+  },
+  "custom/media-prev": {
+    "exec": "~/.local/bin/waybar-media-btn 󰒮",
+    "interval": 2,
+    "on-click": "playerctl previous",
+    "tooltip": false
+  },
+  "custom/media-next": {
+    "exec": "~/.local/bin/waybar-media-btn 󰒭",
+    "interval": 2,
+    "on-click": "playerctl next",
+    "tooltip": false
+  },
+  "mpris": {
+    "format": "󰝚  {title}",
+    "format-paused": "󰏤  {title}",
+    "format-stopped": "",
+    "max-length": 40,
+    "tooltip-format": "{player}: {artist} - {title}\nClique: tocar/pausar",
+    "on-click": "playerctl play-pause"
+  },
+  "idle_inhibitor": {
+    "format": "{icon}",
+    "format-icons": {
+      "activated": "󰅶",
+      "deactivated": "󰛊"
+    },
+    "tooltip-format-activated": "Nao bloquear: LIGADO",
+    "tooltip-format-deactivated": "Nao bloquear: desligado"
+  },
+  "custom/screenshot": {
+    "format": "",
+    "tooltip-format": "Print: clique = area | direito = tela inteira | meio = editar",
+    "on-click": "sleep 0.2; ~/.local/bin/screenshot area",
+    "on-click-right": "sleep 0.2; ~/.local/bin/screenshot full",
+    "on-click-middle": "sleep 0.2; ~/.local/bin/screenshot edit"
+  },
+  "hyprland/language": {
+    "format": "{short}",
+    "on-click": "hyprctl switchxkblayout all next",
+    "tooltip": false
+  },
+  "cpu": {
+    "format": "  {usage}%",
+    "interval": 3,
+    "on-click": "~/.local/bin/system-flyout",
+    "tooltip": false
+  },
+  "memory": {
+    "format": "󰍛  {used:0.1f}G",
+    "interval": 5,
+    "on-click": "~/.local/bin/system-flyout",
+    "tooltip": false
+  },
+  "network": {
+    "format-ethernet": "󰈀",
+    "format-wifi": "{icon}",
+    "format-linked": "󰈀",
+    "format-disconnected": "󰤮",
+    "format-icons": [
+      "󰤯",
+      "󰤟",
+      "󰤢",
+      "󰤥",
+      "󰤨"
+    ],
+    "tooltip-format-ethernet": "Cabo: {ifname}\nIP: {ipaddr}",
+    "tooltip-format-wifi": "Wi-Fi: {essid} ({signalStrength}%)\nIP: {ipaddr}",
+    "tooltip-format-disconnected": "Sem internet",
+    "on-click": "nm-connection-editor"
+  },
+  "pulseaudio": {
+    "format": "{icon}  {volume}%",
+    "format-muted": "󰖁  mudo",
+    "format-icons": {
+      "headphone": "",
+      "headset": "",
+      "default": [
+        "",
+        "",
+        ""
+      ]
+    },
+    "tooltip-format": "{desc}\nClique: painel de som | Direito: mudo | Roda: volume",
+    "scroll-step": 5,
+    "max-volume": 100,
+    "on-click": "~/.local/bin/sound-flyout",
+    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+  },
+  "clock#date": {
+    "format": "  {:%a %d %b}",
+    "tooltip-format": "<tt>{calendar}</tt>",
+    "interval": 60
+  },
+  "clock#time": {
+    "format": "{:%H:%M}",
+    "format-alt": "{:%H:%M:%S}",
+    "interval": 1,
+    "tooltip": false
+  },
+  "group/tray-expander": {
+    "orientation": "inherit",
+    "drawer": {
+      "transition-duration": 300,
+      "children-class": "tray-group-item",
+      "transition-left-to-right": false,
+      "click-to-reveal": true
+    },
+    "modules": [
+      "custom/expand-icon",
+      "tray"
+    ]
+  },
+  "custom/expand-icon": {
+    "format": "",
+    "tooltip-format": "Apps em segundo plano"
+  },
+  "tray": {
+    "spacing": 10,
+    "icon-size": 16
+  },
+  "custom/notifications": {
+    "exec": "~/.local/bin/waybar-notif",
+    "return-type": "json",
+    "interval": 2,
+    "format": "{icon}  {text}",
+    "format-icons": {
+      "normal": "",
+      "paused": ""
+    },
+    "on-click": "dunstctl history-pop",
+    "on-click-right": "dunstctl set-paused toggle",
+    "on-click-middle": "dunstctl history-clear"
+  },
+  "custom/settings": {
+    "format": "",
+    "tooltip-format": "Configuracoes (SUPER + I)",
+    "on-click": "~/.local/bin/settings"
+  },
+  "custom/power": {
+    "format": "",
+    "tooltip-format": "Bloquear, sair, reiniciar, desligar",
+    "on-click": "~/.local/bin/settings energia"
+  }
+}

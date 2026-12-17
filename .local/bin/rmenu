@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Menu padrao (mesmo visual do SUPER+R) para listas: le opcoes do stdin.
+# uso: rmenu "Texto da busca" [largura] [linhas] [-- outros args do rofi]
+ph="${1:-Buscar...}"; w="${2:-620}"; n="${3:-8}"
+shift 3 2>/dev/null || shift $#
+[ "$1" = "--" ] && shift
+exec rofi -dmenu -i -eh 1 -no-show-icons -theme "$HOME/.config/rofi/menu.rasi" -p "$(printf '\U000f0349')" \
+  -theme-str "window{width:${w}px;} listview{lines:${n};} entry{placeholder:\"${ph}\";}" \
+  "$@"

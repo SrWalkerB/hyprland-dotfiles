@@ -1,0 +1,50 @@
+──────────── APPS ────────────
+SUPER + R               Menu de apps (apertar de novo fecha)
+SUPER + Q               Abrir terminal (kitty)
+SUPER + E               Gerenciador de arquivos (Dolphin)
+SUPER + K               Esta lista de atalhos
+SUPER + I               Configuracoes (som, rede, tema, papel de parede...)
+──────────── JANELAS ────────────
+ALT + TAB               Ver janelas abertas e pular para uma
+SUPER + TAB             Ver janelas abertas (igual ALT + TAB)
+SUPER + C               Fechar janela
+SUPER + F               Maximizar (mantem a barra)
+SUPER + SHIFT + F       Tela cheia de verdade
+SUPER + T               Janela flutuante / lado a lado
+SUPER + J               Trocar divisao (lado a lado / em cima e embaixo)
+SUPER + P               Pseudo-tile (janela no tamanho dela)
+SUPER + Setas           Mudar o foco entre janelas
+SUPER + Botao esquerdo  Arrastar janela
+SUPER + Botao direito   Redimensionar janela
+──────────── WORKSPACES ────────────
+SUPER + 1..0            Ir para o workspace 1 a 10
+SUPER + SHIFT + 1..0    Mandar janela para o workspace 1 a 10
+SUPER + ALT + Setas     Workspace anterior / proximo (igual GNOME)
+SUPER+ALT+SHIFT+Setas   Levar a janela para o workspace ao lado
+SUPER + Rodinha         Passar pelos workspaces
+SUPER + S               Mostrar/esconder o scratchpad
+SUPER + ALT + S         Mandar janela para o scratchpad
+Touchpad 3 dedos        Trocar de workspace
+──────────── PRINT E AREA DE TRANSFERENCIA ────────────
+SUPER + SHIFT + S       Print de uma area (copia e salva)
+SUPER + CTRL + S        Print da tela inteira
+SUPER + SHIFT + E       Print + editar (setas, texto, desfoque)
+SUPER + V               Historico da area de transferencia
+CTRL + V                Colar (texto ou imagem)
+──────────── TECLADO E SISTEMA ────────────
+SUPER + ESPACO          Trocar layout do teclado (br / us)
+ALT + SHIFT             Trocar layout do teclado (br / us)
+SUPER + L               Bloquear a tela
+SUPER + M               Sair do Hyprland (logout)
+Teclas de midia         Volume, mudo, play/pause, proxima
+──────────── BARRA DE CIMA ────────────
+Volume: clique          Painel de Som (saida, microfone, apps)
+Volume: direito         Mudo
+Volume: rodinha         Subir/descer volume
+Camera                  Print (direito = tela inteira, meio = editar)
+Xicara                  Nao bloquear / nao apagar a tela
+CPU / RAM: clique       Painel do sistema (CPU, memoria, GPU, disco)
+Setinha ‹               Mostrar apps em segundo plano
+Engrenagem              Configuracoes
+Botao desligar          Bloquear, sair, reiniciar, desligar
+Teclado (br/us)         Clique troca o layout

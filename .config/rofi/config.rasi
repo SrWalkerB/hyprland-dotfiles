@@ -1,0 +1,18 @@
+configuration {
+    modi:                "drun";
+    show-icons:          true;
+    icon-theme:          "breeze-dark";
+    display-drun:        "󰍉";
+    drun-display-format: "{name}\n<span size='small' alpha='65%'>{comment}</span>";
+    drun-match-fields:   "name,generic,comment,exec,keywords";
+    matching:            "fuzzy";
+    sort:                true;
+    sorting-method:      "fzf";
+    eh:                  2;          /* cada item tem 2 linhas (nome + descricao) */
+    hover-select:        true;
+    me-select-entry:     "";
+    me-accept-entry:     "MousePrimary";
+    terminal:            "kitty";
+}
+
+@theme "~/.config/rofi/launcher.rasi"

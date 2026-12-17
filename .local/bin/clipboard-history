@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Mostra o historico da area de transferencia (texto e imagens) e copia o escolhido
+pkill -x rofi && exit 0   # se ja estiver aberto, apertar de novo fecha
+command -v cliphist >/dev/null || { notify-send "cliphist nao instalado"; exit 1; }
+cliphist list \
+  | "$HOME/.local/bin/rmenu" 'Area de transferencia...' 720 10 -- -display-columns 2 -display-column-separator '\t' \
+  | cliphist decode | wl-copy

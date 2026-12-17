@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Menu de apps: usa rofi (visual novo) se instalado, senao wofi. Apertar de novo fecha.
+if command -v rofi >/dev/null; then
+  pkill -x rofi && exit 0
+  exec rofi -show drun
+else
+  pkill -x wofi && exit 0
+  exec wofi --show drun
+fi

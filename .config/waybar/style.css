@@ -1,0 +1,67 @@
+* {
+  font-family: "JetBrainsMono Nerd Font", sans-serif;
+  font-size: 13px;
+  border: none;
+  min-height: 0;
+}
+
+/* barra invisivel: so os blocos ("pilulas") aparecem */
+window#waybar { background: transparent; color: #e2e8f0; }
+.modules-left, .modules-center, .modules-right { background: transparent; }
+tooltip { background: rgba(12, 18, 28, 0.96); border: 1px solid rgba(56,189,248,0.25); border-radius: 10px; }
+
+/* ---------- base de cada bloco ---------- */
+#workspaces, #custom-media-prev, #mpris, #custom-media-next,
+#idle_inhibitor, #custom-screenshot, #language, #cpu, #memory, #network, #pulseaudio,
+#clock, #custom-expand-icon, #tray, #custom-notifications, #custom-settings, #custom-power {
+  background: rgba(12, 18, 28, 0.80);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 12px;
+  padding: 0 13px;
+  margin: 0 4px;
+  color: #7dd3fc;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.10);
+}
+
+/* ---------- blocos "colados" (2 ou 3 partes no mesmo bloco) ---------- */
+/* parte da esquerda */
+#idle_inhibitor, #cpu, #clock.date, #custom-notifications, #custom-media-prev {
+  border-radius: 12px 0 0 12px; border-right: none; margin-right: 0;
+}
+/* parte do meio */
+#custom-settings, #mpris {
+  border-radius: 0; border-left: 1px solid rgba(56,189,248,0.12); border-right: none; margin: 0;
+}
+/* parte da direita */
+#custom-screenshot, #memory, #clock.time, #custom-power, #custom-media-next {
+  border-radius: 0 12px 12px 0; border-left: 1px solid rgba(56,189,248,0.12); margin-left: 0;
+}
+
+/* ---------- workspaces ---------- */
+#workspaces { padding: 0 4px; }
+#workspaces button { padding: 0 7px; margin: 5px 1px; color: #64748b; border-radius: 8px; border: 1px solid transparent; }
+#workspaces button.active { color: #38bdf8; background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.45); }
+#workspaces button:hover  { background: rgba(255,255,255,0.06); color: #e2e8f0; }
+
+/* ---------- cores ---------- */
+#mpris                    { color: #e2e8f0; }
+#mpris.paused             { color: #94a3b8; }
+#custom-media-prev, #custom-media-next { color: #94a3b8; padding: 0 10px; }
+#idle_inhibitor           { color: #64748b; }
+#idle_inhibitor.activated { color: #fde68a; }
+#language                 { color: #38bdf8; font-weight: bold; }
+#cpu, #memory, #network, #pulseaudio { color: #7dd3fc; }
+#network.disconnected, #pulseaudio.muted { color: #f87171; }
+#clock.date               { color: #7dd3fc; }
+#clock.time               { color: #ffffff; font-weight: bold; font-size: 14px; }
+#custom-expand-icon       { color: #64748b; padding: 0 11px; }
+#tray                     { padding: 0 10px; }
+#custom-notifications.paused { color: #64748b; }
+#custom-power             { color: #f87171; }
+
+/* ---------- hover ---------- */
+#custom-media-prev:hover, #custom-media-next:hover, #idle_inhibitor:hover, #custom-screenshot:hover,
+#language:hover, #cpu:hover, #memory:hover, #network:hover, #pulseaudio:hover, #custom-expand-icon:hover,
+#custom-notifications:hover, #custom-settings:hover, #custom-power:hover {
+  background: rgba(30, 41, 59, 0.92);
+}

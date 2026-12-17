@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+# Lista as janelas abertas (estilo ALT+TAB) e foca a escolhida
+import json, os, subprocess, sys
+
+if subprocess.run(["pkill", "-x", "rofi"]).returncode == 0:
+    sys.exit(0)  # ja estava aberto: apertar de novo fecha
+
+clients = json.loads(subprocess.check_output(["hyprctl", "-j", "clients"]))
+clients = [c for c in clients if c.get("mapped")]
+clients.sort(key=lambda c: c.get("focusHistoryID", 99))  # mais recente primeiro
+
+lines, addrs = [], []
+for c in clients:
+    ws = c["workspace"]["name"].replace("special:", "esc:")
+    app = (c.get("class") or c.get("initialClass") or "?").split(".")[-1]
+    title = (c.get("title") or "").strip()
+    icon = (c.get("class") or "").lower()
+    lines.append(f"{app}  —  {title[:70]}   [{ws}]\0icon\x1f{icon}")
+    addrs.append(c["address"])
+
+if not lines:
+    sys.exit(0)
+
+res = subprocess.run(
+    [os.path.expanduser("~/.local/bin/rmenu"), "Janelas abertas...", "760", str(min(max(len(lines), 3), 9)), "--",
+     "-show-icons", "-format", "i"],
+    input="\n".join(lines), capture_output=True, text=True)
+try:
+    choice = int(res.stdout.strip())
+except ValueError:
+    sys.exit(0)
+if res.returncode != 0 or not 0 <= choice < len(addrs):
+    sys.exit(0)
+subprocess.run(["hyprctl", "dispatch", 'hl.dsp.focus({ window = "address:%s" })' % addrs[choice]])

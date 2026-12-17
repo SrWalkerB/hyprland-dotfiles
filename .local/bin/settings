@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Menu de Configuracoes (SUPER+I).  Uso: settings [energia|papel]
+pkill -x rofi && exit 0
+
+# le linhas "Titulo;Descricao;icone" e mostra no rofi; devolve o indice escolhido
+menu() {
+  local prompt="$1" first=1
+  while IFS=';' read -r t d i; do
+    [ $first -eq 1 ] && first=0 || printf '|'
+    printf '%s\n<span size="small" alpha="65%%">%s</span>\0icon\x1f%s' "$t" "$d" "$i"
+  done | rofi -dmenu -sep '|' -markup-rows -i -no-custom -format i -p "$prompt"
+}
+
+run() { "$@" >/dev/null 2>&1 & disown; }
+
+confirmar() {  # $1 = texto da acao
+  local c
+  c=$(printf '%s\n' "Sim, $1;Confirmar;dialog-ok" "Cancelar;Voltar sem fazer nada;dialog-cancel" | menu "$1?")
+  [ "$c" = "0" ]
+}
+
+energia() {
+  local c
+  c=$(menu "" <<'EOF'
+Bloquear a tela;SUPER + L;system-lock-screen
+Sair da sessao;Voltar para a tela de login;system-log-out
+Reiniciar;Reiniciar o computador;system-reboot
+Desligar;Desligar o computador;system-shutdown
+EOF
+)
+  case "$c" in
+    0) run hyprlock ;;
+    1) confirmar "sair" && hyprctl dispatch 'hl.dsp.exit()' ;;
+    2) confirmar "reiniciar" && systemctl reboot ;;
+    3) confirmar "desligar" && systemctl poweroff ;;
+  esac
+}
+
+papel() {
+  local dir="$HOME/Pictures/Wallpapers" files=() c
+  mapfile -t files < <(find "$dir" -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) | sort)
+  c=$( { printf '%s\n' "Abrir a pasta de papeis de parede;Coloque suas imagens em ~/Pictures/Wallpapers;folder-pictures"
+         for f in "${files[@]}"; do printf '%s\n' "$(basename "$f");Usar esta imagem;$f"; done; } | menu "")
+  [ -z "$c" ] && exit 0
+  if [ "$c" = "0" ]; then run dolphin "$dir"; return; fi
+  local f="${files[$((c-1))]}"
+  hyprctl hyprpaper wallpaper ",$f" >/dev/null
+  sed -i "s|^\(\s*path\s*=\s*\).*|\1$f|" "$HOME/.config/hypr/hyprpaper.conf"   # guarda pra proxima vez
+  command -v notify-send >/dev/null && notify-send -i "$f" "Papel de parede alterado" "$(basename "$f")"
+}
+
+case "$1" in
+  energia) energia; exit ;;
+  papel)   papel; exit ;;
+esac
+
+c=$(menu "" <<'EOF'
+Som;Volume, dispositivos e microfone;audio-volume-high
+Saida de audio;Escolher fone, monitor ou caixa de som;audio-headphones
+Rede;Cabo, Wi-Fi e VPN;network-wired
+Bluetooth;Parear fones, controles e outros;preferences-system-bluetooth
+Papel de parede;Escolher a imagem de fundo;preferences-desktop-wallpaper
+Aparencia (GTK);Tema, icones, cursor e fontes;preferences-desktop-theme
+Aparencia (Qt / KDE);Tema dos apps KDE, como o Dolphin;preferences-desktop-color
+Teclado;Trocar layout entre br e us;input-keyboard
+Atalhos;Ver a lista de atalhos (SUPER + K);preferences-system
+Monitor do sistema;CPU, memoria e processos;utilities-system-monitor
+Editar config do Hyprland;Avancado: abre o hyprland.lua no editor;document-edit
+Energia;Bloquear, sair, reiniciar ou desligar;system-shutdown
+EOF
+)
+case "$c" in
+  0)  run pavucontrol ;;
+  1)  run ~/.local/bin/audio-output ;;
+  2)  run nm-connection-editor ;;
+  3)  run blueman-manager ;;
+  4)  papel ;;
+  5)  run nwg-look ;;
+  6)  run qt6ct ;;
+  7)  hyprctl switchxkblayout all next >/dev/null ;;
+  8)  run ~/.local/bin/keybinds ;;
+  9)  run kitty --class floating-tool -e htop ;;
+  10) run kitty -e nano "$HOME/.config/hypr/hyprland.lua" ;;
+  11) energia ;;
+esac

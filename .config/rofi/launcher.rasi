@@ -1,0 +1,85 @@
+/* Launcher estilo "painel": busca em cima, apps com descricao, dicas embaixo */
+* {
+    bg:          #0c121cf0;   /* mesmo azul-marinho da barra */
+    fg:          #e0f2fe;
+    fg-dim:      #7dd3fcaa;
+    accent:      #38bdf8;     /* ciano da barra */
+    line:        #38bdf838;
+    sel-bg:      #38bdf81f;
+
+    font:             "JetBrainsMono Nerd Font 11";
+    background-color: transparent;
+    text-color:       @fg;
+}
+
+window {
+    location:         center;
+    anchor:           center;
+    width:            620px;
+    padding:          16px;
+    border:           1px;
+    border-color:     #38bdf855;
+    border-radius:    16px;
+    background-color: @bg;
+}
+
+mainbox {
+    children: [ inputbar, listview, textbox-help ];
+    spacing:  12px;
+}
+
+inputbar {
+    children:         [ prompt, entry ];
+    spacing:          10px;
+    padding:          10px 12px;
+    border:           1px;
+    border-color:     #38bdf866;
+    border-radius:    10px;
+    background-color: #ffffff08;
+}
+prompt { text-color: @accent; vertical-align: 0.5; font: "JetBrainsMono Nerd Font Propo 13"; }
+entry  { placeholder: ""; cursor: text; vertical-align: 0.5; }
+
+listview {
+    lines:        7;
+    columns:      1;
+    fixed-height: true;
+    scrollbar:    false;
+    spacing:      4px;
+}
+
+element {
+    padding:       8px 12px;
+    spacing:       14px;
+    border:        1px;
+    border-color:  transparent;
+    border-radius: 10px;
+}
+element normal.normal, element alternate.normal, element normal.active, element alternate.active {
+    background-color: transparent;
+}
+element selected.normal, element selected.active {
+    background-color: @sel-bg;
+    border-color:     #38bdf877;
+}
+element-icon {
+    size:             30px;
+    vertical-align:   0.5;
+    background-color: transparent;
+}
+element-text {
+    vertical-align:   0.5;
+    background-color: transparent;
+    text-color:       inherit;
+}
+
+textbox-help {
+    expand:           false;
+    content:          "Enter abrir      ↑↓ selecionar      Esc fechar";
+    horizontal-align: 0.5;
+    padding:          12px 0 2px 0;
+    border:           1px 0 0 0;
+    border-color:     @line;
+    text-color:       @fg-dim;
+    font:             "JetBrainsMono Nerd Font 10";
+}

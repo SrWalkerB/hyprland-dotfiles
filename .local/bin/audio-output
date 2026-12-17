@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Escolhe a saida de audio (fone, monitor, etc.)
+pkill -x rofi && exit 0   # se ja estiver aberto, clicar de novo fecha
+menu="$(pactl list sinks | awk -F': ' '/^\tName:/{n=$2} /^\tDescription:/{print $2 "\t" n}')"
+choice="$( { printf '%s\n' "$menu" | cut -f1; echo "Mixer completo (pavucontrol)"; } | "$HOME/.local/bin/rmenu" 'Saida de audio...' 520 6)" || exit 0
+[ "$choice" = "Mixer completo (pavucontrol)" ] && exec pavucontrol
+sink="$(printf '%s\n' "$menu" | awk -F'\t' -v c="$choice" '$1==c{print $2; exit}')"
+[ -n "$sink" ] || exit 0
+pactl set-default-sink "$sink"
+for i in $(pactl list short sink-inputs | cut -f1); do pactl move-sink-input "$i" "$sink"; done
+command -v notify-send >/dev/null && notify-send "Saida de audio" "$choice"

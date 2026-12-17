@@ -1,0 +1,12 @@
+show=drun
+prompt=Apps...
+width=420
+height=520
+location=center
+allow_images=true
+image_size=22
+insensitive=true
+matching=fuzzy
+no_actions=true
+hide_scroll=true
+term=kitty

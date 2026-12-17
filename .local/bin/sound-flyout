@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""Painel de Som (abre ao clicar no volume da barra): saida, microfone e volume por app.
+Rodar de novo fecha. Fecha tambem com ESC ou ao tirar o mouse de cima."""
+import os, sys, json, glob, signal, subprocess
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gtk, Gdk, GLib, GtkLayerShell, Pango
+
+RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+PIDFILE = f"{RUN}/sound-flyout.pid"
+try:
+    old = int(open(PIDFILE).read()); os.kill(old, signal.SIGTERM); os.remove(PIDFILE); sys.exit(0)
+except (FileNotFoundError, ValueError, ProcessLookupError):
+    pass
+for pf in glob.glob(f"{RUN}/*-flyout.pid"):          # fecha outros paineis abertos
+    try: os.kill(int(open(pf).read()), signal.SIGTERM)
+    except Exception: pass
+    try: os.remove(pf)
+    except Exception: pass
+open(PIDFILE, "w").write(str(os.getpid()))
+
+WIDTH = 380
+I_VOL, I_MUTE, I_MIC, I_MICOFF = chr(0xF028), chr(0xF0581), chr(0xF130), chr(0xF131)
+I_SWAP, I_GEAR, I_UP, I_DOWN = chr(0xF0EC), chr(0xF013), chr(0xF077), chr(0xF078)
+
+def pj(*args):
+    try: return json.loads(subprocess.check_output(["pactl", "-f", "json", *args], text=True) or "[]")
+    except Exception: return []
+def pget(*args):
+    try: return subprocess.check_output(["pactl", *args], text=True).strip()
+    except Exception: return ""
+def pa(*args):
+    subprocess.Popen(["pactl", *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def vol(o):
+    for ch in (o.get("volume") or {}).values():
+        try: return int(str(ch.get("value_percent", "0")).rstrip("%"))
+        except Exception: return 0
+    return 0
+
+def margin_right():
+    try:
+        cx = json.loads(subprocess.check_output(["hyprctl", "-j", "cursorpos"]))["x"]
+        mons = json.loads(subprocess.check_output(["hyprctl", "-j", "monitors"]))
+        m = next((m for m in mons if m["x"] <= cx < m["x"] + m["width"] / m["scale"]), mons[0])
+        w = m["width"] / m["scale"]
+        mr = int(m["x"] + w - cx - WIDTH / 2)
+        return max(8, min(mr, int(w - WIDTH - 8)))
+    except Exception:
+        return 60
+
+CSS = b"""
+* { font-family: "JetBrainsMono Nerd Font", monospace; }
+window { background-color: transparent; }
+#panel { background-color: rgba(12, 18, 28, 0.94); border: 1px solid rgba(56,189,248,0.33);
+         border-radius: 14px; padding: 16px 18px; }
+.title   { font-size: 15px; font-weight: bold; color: #e0f2fe; }
+.section { font-size: 10px; color: #5f8fae; }
+.info    { font-size: 10px; color: #7dd3fc; }
+.label   { font-size: 11px; color: #cbe7f7; }
+.value   { font-size: 11px; color: #e0f2fe; font-weight: bold; }
+.dim     { font-size: 10px; color: #5f8fae; }
+separator { background-color: rgba(255,255,255,0.08); min-height: 1px; margin: 8px 0; }
+button.icon { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10);
+              border-radius: 8px; min-width: 30px; min-height: 30px; padding: 0; color: #38bdf8;
+              box-shadow: none; font-size: 13px; }
+button.icon:hover { background: rgba(56,189,248,0.15); }
+button.icon.muted { color: #ff6b6b; }
+button.small { min-width: 26px; min-height: 26px; font-size: 11px; }
+button.dev { background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 6px 10px;
+             color: #cbe7f7; box-shadow: none; font-size: 11px; }
+button.dev:hover { background: rgba(255,255,255,0.06); }
+button.dev.current { border-color: rgba(56,189,248,0.5); color: #38bdf8; }
+button.link { background: transparent; border: none; box-shadow: none; color: #38bdf8; padding: 4px 2px; font-size: 11px; }
+button.link:hover { color: #7dd3fc; }
+#apps-head { background: rgba(255,255,255,0.04); border: 1px solid rgba(56,189,248,0.25); border-radius: 8px; padding: 6px 10px; }
+scale { padding: 0; margin: 0; }
+scale trough { min-height: 4px; background-color: rgba(255,255,255,0.10); border: none; border-radius: 3px; }
+scale highlight { background-color: #38bdf8; border: none; border-radius: 3px; }
+scale slider { min-width: 14px; min-height: 14px; margin: -6px; background: #bae6fd; border: none;
+               border-radius: 50%; box-shadow: none; }
+"""
+
+def lbl(text="", cls="label", xalign=0.0, ell=False, chars=-1):
+    l = Gtk.Label(label=text, xalign=xalign)
+    l.get_style_context().add_class(cls)
+    if ell:
+        l.set_ellipsize(Pango.EllipsizeMode.END)
+        if chars > 0: l.set_max_width_chars(chars)
+    return l
+
+def ibtn(text, cb, small=False):
+    b = Gtk.Button(label=text)
+    b.get_style_context().add_class("icon")
+    if small: b.get_style_context().add_class("small")
+    b.connect("clicked", cb)
+    return b
+
+def mkscale():
+    s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+    s.set_draw_value(False); s.set_hexpand(True); s.set_valign(Gtk.Align.CENTER)
+    return s
+
+def cleanup(*_):
+    try: os.remove(PIDFILE)
+    except FileNotFoundError: pass
+    if win and win.sub:
+        try: win.sub.kill()
+        except Exception: pass
+    Gtk.main_quit()
+
+win = None
+signal.signal(signal.SIGTERM, lambda *a: GLib.idle_add(cleanup))
+
+class Device:
+    """Bloco SAIDA / ENTRADA: [mute] ----slider---- 100% [trocar]"""
+    def __init__(self, parent, kind):
+        self.kind, self.name, self.updating, self.dragging = kind, None, False, False
+        head = Gtk.Box(spacing=8)
+        head.pack_start(lbl("SAIDA" if kind == "sink" else "ENTRADA (MICROFONE)", "section"), False, False, 0)
+        self.desc = lbl("", "info", 1.0, True, 34); head.pack_end(self.desc, False, False, 0)
+        parent.pack_start(head, False, False, 0)
+        row = Gtk.Box(spacing=10)
+        self.mute = ibtn(I_VOL if kind == "sink" else I_MIC, self.on_mute)
+        self.scale = mkscale()
+        self.scale.connect("value-changed", self.on_scale)
+        self.scale.connect("button-press-event", lambda *a: setattr(self, "dragging", True))
+        self.scale.connect("button-release-event", lambda *a: setattr(self, "dragging", False))
+        self.val = lbl("", "value", 1.0); self.val.set_size_request(40, -1)
+        row.pack_start(self.mute, False, False, 0); row.pack_start(self.scale, True, True, 0)
+        row.pack_start(self.val, False, False, 0); row.pack_start(ibtn(I_SWAP, self.on_swap), False, False, 0)
+        parent.pack_start(row, False, False, 4)
+        self.rev = Gtk.Revealer(); self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.rev.add(self.list); parent.pack_start(self.rev, False, False, 0)
+
+    def devices(self):
+        if self.kind == "sink": return pj("list", "sinks")
+        return [s for s in pj("list", "sources") if not s.get("name", "").endswith(".monitor")]
+
+    def update(self, devs, default):
+        self.name = default
+        d = next((x for x in devs if x.get("name") == default), None)
+        if not d: self.desc.set_text("nenhum"); return
+        self.desc.set_text(d.get("description", default))
+        v, muted = vol(d), d.get("mute", False)
+        if not self.dragging:
+            self.updating = True; self.scale.set_value(min(v, 100)); self.updating = False
+        self.val.set_text(f"{v}%")
+        sc = self.mute.get_style_context()
+        if self.kind == "sink": self.mute.set_label(I_MUTE if muted else I_VOL)
+        else: self.mute.set_label(I_MICOFF if muted else I_MIC)
+        (sc.add_class if muted else sc.remove_class)("muted")
+        if self.rev.get_reveal_child(): self.fill_list(devs)
+
+    def fill_list(self, devs):
+        for c in self.list.get_children(): self.list.remove(c)
+        for d in devs:
+            b = Gtk.Button(label=d.get("description", d.get("name")))
+            b.get_child().set_xalign(0); b.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+            b.get_style_context().add_class("dev")
+            if d.get("name") == self.name: b.get_style_context().add_class("current")
+            b.connect("clicked", self.on_pick, d.get("name"))
+            self.list.pack_start(b, False, False, 0)
+        self.list.show_all()
+
+    def on_swap(self, *_):
+        show = not self.rev.get_reveal_child()
+        if show: self.fill_list(self.devices())
+        self.rev.set_reveal_child(show)
+
+    def on_pick(self, _b, name):
+        if self.kind == "sink":
+            pa("set-default-sink", name)
+            for si in pj("list", "sink-inputs"): pa("move-sink-input", str(si["index"]), name)
+        else:
+            pa("set-default-source", name)
+        self.rev.set_reveal_child(False)
+
+    def on_mute(self, *_):
+        if self.name: pa(f"set-{self.kind}-mute", self.name, "toggle")
+
+    def on_scale(self, s):
+        if self.updating or not self.name: return
+        v = int(s.get_value()); self.val.set_text(f"{v}%")
+        pa(f"set-{self.kind}-volume", self.name, f"{v}%")
+
+class AppRow:
+    def __init__(self, box, si):
+        self.idx, self.updating, self.dragging = si["index"], False, False
+        p = si.get("properties", {})
+        name = p.get("application.name") or p.get("application.process.binary") or "App"
+        icon = p.get("application.icon_name") or (p.get("application.process.binary") or "").lower() or "audio-x-generic"
+        top = Gtk.Box(spacing=10)
+        theme = Gtk.IconTheme.get_default()
+        img = Gtk.Image.new_from_icon_name(icon if theme.has_icon(icon) else "audio-x-generic", Gtk.IconSize.LARGE_TOOLBAR)
+        img.set_pixel_size(22)
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        names.pack_start(lbl(name, "label", 0, True, 24), False, False, 0)
+        self.media = lbl("", "dim", 0, True, 28); names.pack_start(self.media, False, False, 0)
+        self.val = lbl("", "value", 1.0); self.val.set_size_request(40, -1)
+        self.mute = ibtn(I_VOL, lambda *a: pa("set-sink-input-mute", str(self.idx), "toggle"), small=True)
+        top.pack_start(img, False, False, 0); top.pack_start(names, True, True, 0)
+        top.pack_start(self.val, False, False, 0); top.pack_start(self.mute, False, False, 0)
+        self.scale = mkscale(); self.scale.set_margin_start(32)
+        self.scale.connect("value-changed", self.on_scale)
+        self.scale.connect("button-press-event", lambda *a: setattr(self, "dragging", True))
+        self.scale.connect("button-release-event", lambda *a: setattr(self, "dragging", False))
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.box.pack_start(top, False, False, 0); self.box.pack_start(self.scale, False, False, 0)
+        box.pack_start(self.box, False, False, 4)
+        self.update(si)
+
+    def update(self, si):
+        p = si.get("properties", {})
+        self.media.set_text(p.get("media.name", ""))
+        v, muted = vol(si), si.get("mute", False)
+        if not self.dragging:
+            self.updating = True; self.scale.set_value(min(v, 100)); self.updating = False
+        self.val.set_text(f"{v}%")
+        self.mute.set_label(I_MUTE if muted else I_VOL)
+        sc = self.mute.get_style_context(); (sc.add_class if muted else sc.remove_class)("muted")
+
+    def on_scale(self, s):
+        if self.updating: return
+        v = int(s.get_value()); self.val.set_text(f"{v}%")
+        pa("set-sink-input-volume", str(self.idx), f"{v}%")
+
+class Flyout(Gtk.Window):
+    def __init__(self):
+        super().__init__()
+        self.sub, self.refresh_id = None, None
+        prov = Gtk.CssProvider(); prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        vis = self.get_screen().get_rgba_visual()
+        if vis: self.set_visual(vis)
+        self.set_app_paintable(True)
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_namespace(self, "flyout")
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 6)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, margin_right())
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        panel.set_name("panel"); panel.set_size_request(WIDTH, -1); self.add(panel)
+        panel.pack_start(lbl("Som", "title"), False, False, 4)
+        self.out = Device(panel, "sink")
+        panel.pack_start(Gtk.Separator(), False, False, 0)
+        self.inp = Device(panel, "source")
+        panel.pack_start(Gtk.Separator(), False, False, 0)
+
+        head = Gtk.EventBox(); hb = Gtk.Box(spacing=8); hb.set_name("apps-head"); head.add(hb)
+        hb.pack_start(lbl("APPS", "section"), False, False, 0)
+        self.apps_count = lbl("", "info", 1.0); self.chev = lbl(I_UP, "info")
+        hb.pack_end(self.chev, False, False, 0); hb.pack_end(self.apps_count, False, False, 0)
+        head.connect("button-press-event", self.toggle_apps)
+        panel.pack_start(head, False, False, 4)
+        self.apps_rev = Gtk.Revealer(); self.apps_rev.set_reveal_child(True)
+        self.apps_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.apps_rev.add(self.apps_box); panel.pack_start(self.apps_rev, False, False, 0)
+        self.apps, self.empty = None, None
+
+        panel.pack_start(Gtk.Separator(), False, False, 0)
+        adv = Gtk.Button(label=f"{I_GEAR}  Configuracoes avancadas"); adv.get_child().set_xalign(0)
+        adv.get_style_context().add_class("link")
+        adv.connect("clicked", lambda *a: (subprocess.Popen(["pavucontrol"]), cleanup()))
+        panel.pack_start(adv, False, False, 0)
+
+        self.connect("key-press-event", lambda w, e: cleanup() if e.keyval == Gdk.KEY_Escape else None)
+        self.inside, self.leave_id = False, None
+        self.connect("enter-notify-event", self.on_enter)
+        self.connect("leave-notify-event", self.on_leave)
+        self.connect("destroy", cleanup)
+
+        self.refresh()
+        self.sub = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE, text=True, bufsize=1)
+        GLib.io_add_watch(self.sub.stdout, GLib.IO_IN | GLib.IO_HUP, self.on_event)
+
+    def toggle_apps(self, *_):
+        show = not self.apps_rev.get_reveal_child()
+        self.apps_rev.set_reveal_child(show); self.chev.set_text(I_UP if show else I_DOWN)
+
+    def on_enter(self, w, e):
+        self.inside = True
+        if self.leave_id: GLib.source_remove(self.leave_id); self.leave_id = None
+    def on_leave(self, w, e):
+        if e.detail == Gdk.NotifyType.INFERIOR or e.mode != Gdk.CrossingMode.NORMAL: return
+        if self.inside and not self.leave_id:
+            self.leave_id = GLib.timeout_add(500, cleanup)
+
+    def on_event(self, src, cond):
+        if cond & GLib.IO_HUP: return False
+        src.readline()
+        if self.refresh_id is None: self.refresh_id = GLib.timeout_add(120, self.refresh)
+        return True
+
+    def refresh(self):
+        self.refresh_id = None
+        self.out.update(self.out.devices(), pget("get-default-sink"))
+        self.inp.update(self.inp.devices(), pget("get-default-source"))
+        sis = pj("list", "sink-inputs")
+        idx = [s["index"] for s in sis]
+        if self.apps is None or sorted(idx) != sorted(self.apps):
+            for c in self.apps_box.get_children(): self.apps_box.remove(c)
+            self.apps = {s["index"]: AppRow(self.apps_box, s) for s in sis}
+            if not sis: self.apps_box.pack_start(lbl("Nenhum app tocando som agora", "dim"), False, False, 6)
+            self.apps_box.show_all()
+        else:
+            for s in sis: self.apps[s["index"]].update(s)
+        n = len(sis)
+        self.apps_count.set_text(f"{n} tocando" if n else "")
+        return False
+
+win = Flyout()
+win.show_all()
+Gtk.main()

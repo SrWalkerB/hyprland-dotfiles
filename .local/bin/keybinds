@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Mostra a lista de atalhos (edite em ~/.config/hypr/keybinds.txt)
+pkill -x rofi && exit 0   # apertar de novo fecha
+"$HOME/.local/bin/rmenu" 'Buscar atalho...' 820 14 < "$HOME/.config/hypr/keybinds.txt" >/dev/null

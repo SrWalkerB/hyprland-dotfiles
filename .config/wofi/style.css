@@ -1,0 +1,41 @@
+* {
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 14px;
+}
+
+window {
+  background-color: rgba(22, 22, 30, 0.96);
+  border: 2px solid #b8bdd4;
+  border-radius: 0;
+}
+
+#outer-box { padding: 18px 16px; }
+
+#input {
+  background: transparent;
+  color: #e0e0e0;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  padding: 2px 4px 14px 4px;
+  margin-bottom: 4px;
+}
+#input:focus { border: none; box-shadow: none; }
+#input image { color: transparent; }   /* esconde a lupa */
+
+#scroll { margin: 0; }
+
+#entry {
+  padding: 10px 12px;
+  border-radius: 3px;
+  background: transparent;
+}
+#entry:selected {
+  background-color: rgba(255, 255, 255, 0.06);
+  outline: none;
+}
+
+#img { margin-right: 14px; }
+
+#text { color: #cfd3e0; }
+#entry:selected #text { color: #8ab4f8; }

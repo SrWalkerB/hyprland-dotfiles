@@ -1,0 +1,5 @@
+/* Menus de lista (atalhos, janelas, clipboard, audio): mesmo visual do launcher */
+@import "~/.config/rofi/launcher.rasi"
+
+element-icon { size: 26px; }
+textbox-help { content: "Enter escolher      ↑↓ selecionar      Esc fechar"; }
