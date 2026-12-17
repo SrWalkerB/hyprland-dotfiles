@@ -17,6 +17,7 @@
 .config/qt6ct/qt6ct.conf
 .config/xdg-desktop-portal/hyprland-portals.conf
 .config/kdeglobals
+.config/kitty/kitty.conf
 .local/bin/audio-output
 .local/bin/clipboard-history
 .local/bin/launcher
