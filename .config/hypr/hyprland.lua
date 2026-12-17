@@ -304,6 +304,8 @@ hl.bind(mainMod .. " + F",         hl.dsp.window.fullscreen({ mode = "maximized"
 hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))  -- tela cheia de verdade (cobre a barra)
 hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("~/.local/bin/clipboard-history"))  -- historico da area de transferencia (igual Windows)
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))
+-- Apertar e soltar SUPER sozinho tambem abre o menu de apps (estilo Windows/GNOME)
+hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd(menu), { release = true })
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
 

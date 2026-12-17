@@ -1,5 +1,6 @@
 ──────────── APPS ────────────
 SUPER + R               Menu de apps (apertar de novo fecha)
+SUPER (sozinho)         Menu de apps (apertar e soltar)
 SUPER + Q               Abrir terminal (kitty)
 SUPER + E               Gerenciador de arquivos (Dolphin)
 SUPER + K               Esta lista de atalhos
@@ -48,3 +49,14 @@ Setinha ‹               Mostrar apps em segundo plano
 Engrenagem              Configuracoes
 Botao desligar          Bloquear, sair, reiniciar, desligar
 Teclado (br/us)         Clique troca o layout
+──────────── TERMINAL (kitty) ────────────
+CTRL + SHIFT + \        Dividir para o lado
+CTRL + SHIFT + -        Dividir para baixo
+ALT + Setas             Trocar de painel
+CTRL + ALT + Setas      Redimensionar painel
+CTRL + SHIFT + R        Girar divisao (lado / baixo)
+CTRL + SHIFT + Z        Zoom no painel (e volta)
+CTRL + SHIFT + W        Fechar painel
+CTRL + SHIFT + T        Nova aba
+CTRL + SHIFT + Setas    Trocar de aba
+CTRL + = / CTRL + -     Aumentar / diminuir fonte
