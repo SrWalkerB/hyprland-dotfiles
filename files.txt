@@ -16,6 +16,7 @@
 .config/gtk-4.0/settings.ini
 .config/qt6ct/qt6ct.conf
 .config/xdg-desktop-portal/hyprland-portals.conf
+.config/kdeglobals
 .local/bin/audio-output
 .local/bin/clipboard-history
 .local/bin/launcher
