@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Painel 'Sistema' (CPU, memoria, GPU, disco, processos) que abre ao clicar na barra.
 Rodar de novo fecha. Fecha tambem com ESC ou ao tirar o mouse de cima."""
+import json
 import os, re, sys, signal, subprocess
 import gi
 gi.require_version("Gtk", "3.0")
@@ -179,6 +180,20 @@ def grid():
     g = Gtk.Grid(column_spacing=12, row_spacing=7)
     return g
 
+WIDTH = 330
+
+def margin_right():
+    try:
+        cx = json.loads(subprocess.check_output(["hyprctl", "-j", "cursorpos"]))["x"]
+        mons = json.loads(subprocess.check_output(["hyprctl", "-j", "monitors"]))
+        m = next((m for m in mons if m["x"] <= cx < m["x"] + m["width"] / m["scale"]), mons[0])
+        w = m["width"] / m["scale"]
+        mr = int(m["x"] + w - cx - WIDTH / 2)
+        return max(8, min(mr, int(w - WIDTH - 8)))
+    except Exception:
+        return 60
+
+
 class Flyout(Gtk.Window):
     def __init__(self):
         super().__init__()
@@ -194,7 +209,7 @@ class Flyout(Gtk.Window):
         GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
         GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
         GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 6)
-        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, 90)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, margin_right())  # abre embaixo de onde clicou
         GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
 
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
