@@ -32,7 +32,7 @@ SUPER + Botao direito   Redimensionar janela
 ──────────── WORKSPACES ────────────
 SUPER + 1..0            Ir para o workspace 1 a 10
 SUPER + SHIFT + 1..0    Mandar janela para o workspace 1 a 10
-SUPER + ALT + Setas     Workspace anterior / proximo (igual GNOME)
+SUPER + ALT + Setas     Workspace anterior / proxima (pula as vazias)
 SUPER+ALT+SHIFT+Setas   Levar a janela para o workspace ao lado
 SUPER + Rodinha         Passar pelos workspaces
 SUPER + S               Mostrar/esconder o scratchpad
@@ -58,6 +58,8 @@ Camera                  Print (direito = tela inteira, meio = editar)
 Xicara                  Nao bloquear / nao apagar a tela
 CPU / RAM: clique       Painel do sistema (CPU, memoria, GPU, disco)
 Rede: clique            IP local/publico para copiar (direito = config. de rede)
+Sino: clique            Central de notificacoes (todas empilhadas)
+Sino: direito / meio    Nao perturbe / limpar tudo
 Setinha ‹               Mostrar apps em segundo plano
 Engrenagem              Configuracoes
 Botao desligar          Bloquear, sair, reiniciar, desligar
