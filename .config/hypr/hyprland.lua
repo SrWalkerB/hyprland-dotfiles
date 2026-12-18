@@ -337,12 +337,12 @@ hl.bind(mainMod .. " + ALT + S",   hl.dsp.window.move({ workspace = "special:mag
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
 hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }))
 
--- Estilo GNOME: SUPER+ALT+setas = workspace anterior/proxima
+-- Estilo GNOME: SUPER+ALT+setas = workspace anterior/proxima (pula as vazias)
 -- (+ SHIFT leva a janela junto)
-hl.bind(mainMod .. " + ALT + right",         hl.dsp.focus({ workspace = "r+1" }))
-hl.bind(mainMod .. " + ALT + left",          hl.dsp.focus({ workspace = "r-1" }))
-hl.bind(mainMod .. " + ALT + SHIFT + right", hl.dsp.window.move({ workspace = "r+1" }))
-hl.bind(mainMod .. " + ALT + SHIFT + left",  hl.dsp.window.move({ workspace = "r-1" }))
+hl.bind(mainMod .. " + ALT + right",         hl.dsp.exec_cmd("~/.local/bin/workspace-nav next"))
+hl.bind(mainMod .. " + ALT + left",          hl.dsp.exec_cmd("~/.local/bin/workspace-nav prev"))
+hl.bind(mainMod .. " + ALT + SHIFT + right", hl.dsp.exec_cmd("~/.local/bin/workspace-nav next move"))
+hl.bind(mainMod .. " + ALT + SHIFT + left",  hl.dsp.exec_cmd("~/.local/bin/workspace-nav prev move"))
 
 -- Move/resize windows with mainMod + LMB/RMB and dragging
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
