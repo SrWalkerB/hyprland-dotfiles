@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Painel de Rede (abre ao clicar no icone de rede da barra): IP local/publico para copiar,
+gateway, interface e "Mais opcoes" (nm-connection-editor). Rodar de novo fecha."""
+import os, sys, json, glob, signal, subprocess, threading
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gtk, Gdk, GLib, GtkLayerShell, Pango
+
+RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+PIDFILE = f"{RUN}/network-flyout.pid"
+try:
+    old = int(open(PIDFILE).read()); os.kill(old, signal.SIGTERM); os.remove(PIDFILE); sys.exit(0)
+except (FileNotFoundError, ValueError, ProcessLookupError):
+    pass
+for pf in glob.glob(f"{RUN}/*-flyout.pid"):          # fecha outros paineis abertos
+    try: os.kill(int(open(pf).read()), signal.SIGTERM)
+    except Exception: pass
+    try: os.remove(pf)
+    except Exception: pass
+open(PIDFILE, "w").write(str(os.getpid()))
+
+WIDTH = 320
+I_ETH, I_WIFI, I_OFF = chr(0xF0200), chr(0xF05A9), chr(0xF05AA)
+I_COPY, I_CHECK, I_GEAR, I_GLOBE = chr(0xF0C5), chr(0xF00C), chr(0xF013), chr(0xF0AC)
+
+def run(*cmd):
+    try: return subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception: return ""
+def rj(*cmd):
+    try: return json.loads(run(*cmd) or "[]")
+    except Exception: return []
+
+def info():
+    d = {"dev": None, "gw": "", "ip4": "", "ip6": "", "name": "", "type": "", "speed": "", "signal": ""}
+    r = rj("ip", "-j", "route", "show", "default")
+    if not r: return d
+    d["dev"], d["gw"] = r[0].get("dev"), r[0].get("gateway", "")
+    for a in rj("ip", "-j", "addr", "show", "dev", d["dev"]):
+        for ai in a.get("addr_info", []):
+            if ai.get("family") == "inet" and not d["ip4"]: d["ip4"] = ai["local"]
+            if ai.get("family") == "inet6" and ai.get("scope") == "global" and not d["ip6"] \
+               and not ai.get("temporary"): d["ip6"] = ai["local"]
+    for line in run("nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "con", "show", "--active").splitlines():
+        parts = line.rsplit(":", 2)
+        if len(parts) == 3 and parts[2] == d["dev"]: d["name"], d["type"] = parts[0], parts[1]
+    try:
+        sp = int(open(f"/sys/class/net/{d['dev']}/speed").read())
+        if sp > 0: d["speed"] = f"{sp} Mb/s" if sp < 1000 else f"{sp/1000:g} Gb/s"
+    except Exception: pass
+    if "wireless" in d["type"]:
+        for line in run("nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL", "dev", "wifi").splitlines():
+            if line.startswith("*"):
+                _, ssid, sig = line.rsplit(":", 2) if line.count(":") >= 2 else ("", "", "")
+                d["signal"] = f"{sig}%"
+    return d
+
+def margin_right():
+    try:
+        cx = json.loads(subprocess.check_output(["hyprctl", "-j", "cursorpos"]))["x"]
+        mons = json.loads(subprocess.check_output(["hyprctl", "-j", "monitors"]))
+        m = next((m for m in mons if m["x"] <= cx < m["x"] + m["width"] / m["scale"]), mons[0])
+        w = m["width"] / m["scale"]
+        mr = int(m["x"] + w - cx - WIDTH / 2)
+        return max(8, min(mr, int(w - WIDTH - 8)))
+    except Exception:
+        return 60
+
+CSS = b"""
+* { font-family: "JetBrainsMono Nerd Font", monospace; }
+window { background-color: transparent; }
+#panel { background-color: rgba(12, 18, 28, 0.95); border: 1px solid rgba(56,189,248,0.28);
+         border-radius: 16px; padding: 14px 16px 10px 16px; }
+.big    { font-size: 22px; color: #38bdf8; }
+.title  { font-size: 12px; color: #e0f2fe; font-weight: bold; }
+.sub    { font-size: 10px; color: #5f8fae; }
+.key    { font-size: 10px; color: #5f8fae; }
+.value  { font-size: 12px; color: #e0f2fe; }
+.ip     { font-size: 15px; color: #e0f2fe; font-weight: bold; }
+.icon   { font-size: 12px; color: #5f8fae; }
+.ok     { color: #4ade80; }
+button { background: transparent; border: none; box-shadow: none; outline: none; }
+button.row { padding: 6px 8px; border-radius: 10px; }
+button.row:hover { background: rgba(56,189,248,0.08); }
+button.row:hover .icon { color: #38bdf8; }
+button.main { background: rgba(56,189,248,0.07); border: 1px solid rgba(56,189,248,0.18); }
+button.main:hover { background: rgba(56,189,248,0.13); }
+button.link { padding: 2px 6px; color: #5f8fae; font-size: 10px; border-radius: 6px; }
+button.link:hover { color: #7dd3fc; }
+"""
+
+def lbl(text="", cls="value", xalign=0.0, sel=False):
+    l = Gtk.Label(label=text, xalign=xalign)
+    l.get_style_context().add_class(cls)
+    l.set_ellipsize(Pango.EllipsizeMode.END)
+    return l
+
+def cleanup(*_):
+    try: os.remove(PIDFILE)
+    except FileNotFoundError: pass
+    Gtk.main_quit()
+
+signal.signal(signal.SIGTERM, lambda *a: GLib.idle_add(cleanup))
+
+def copy(text):
+    subprocess.run(["wl-copy", text])
+
+class Row:
+    """Linha clicavel: CHAVE / valor .......... [copiar]. Clique copia."""
+    def __init__(self, parent, key, value="", main=False, on_click=None):
+        self.value = value
+        self.btn = Gtk.Button(); sc = self.btn.get_style_context(); sc.add_class("row")
+        if main: sc.add_class("main")
+        box = Gtk.Box(spacing=10); self.btn.add(box)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        col.pack_start(lbl(key, "key"), False, False, 0)
+        self.val = lbl(value, "ip" if main else "value"); col.pack_start(self.val, False, False, 0)
+        box.pack_start(col, True, True, 0)
+        self.icon = lbl(I_COPY, "icon", 1.0); self.icon.set_valign(Gtk.Align.CENTER)
+        box.pack_end(self.icon, False, False, 0)
+        self.btn.set_tooltip_text("Clique para copiar")
+        self.btn.connect("clicked", on_click or self.on_copy)
+        parent.pack_start(self.btn, False, False, 0)
+
+    def set(self, value):
+        self.value = value; self.val.set_text(value)
+
+    def on_copy(self, *_):
+        if not self.value: return
+        copy(self.value)
+        self.icon.set_text(f"{I_CHECK} copiado"); self.icon.get_style_context().add_class("ok")
+        GLib.timeout_add(1400, self.reset)
+
+    def reset(self):
+        self.icon.set_text(I_COPY); self.icon.get_style_context().remove_class("ok")
+        return False
+
+class Flyout(Gtk.Window):
+    def __init__(self):
+        super().__init__()
+        prov = Gtk.CssProvider(); prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        vis = self.get_screen().get_rgba_visual()
+        if vis: self.set_visual(vis)
+        self.set_app_paintable(True)
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_namespace(self, "flyout")
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 6)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, margin_right())
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+
+        d = info()
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        panel.set_name("panel"); panel.set_size_request(WIDTH, -1); self.add(panel)
+
+        # cabecalho: icone + nome da conexao
+        head = Gtk.Box(spacing=12); head.set_margin_start(4); head.set_margin_bottom(6)
+        wifi = "wireless" in d["type"]
+        head.pack_start(lbl(I_OFF if not d["dev"] else (I_WIFI if wifi else I_ETH), "big"), False, False, 0)
+        hc = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        if d["dev"]:
+            title = d["name"] or d["dev"]
+            if title.startswith("Wired connection"): title = "Rede cabeada"
+            sub = ("Wi-Fi" if wifi else "Cabo") + " · conectado"
+            if d["signal"]: sub += f" · sinal {d['signal']}"
+        else:
+            title, sub = "Sem conexão", "Nenhuma rede ativa"
+        hc.pack_start(lbl(title, "title"), False, False, 0); hc.pack_start(lbl(sub, "sub"), False, False, 0)
+        head.pack_start(hc, True, True, 0)
+        panel.pack_start(head, False, False, 0)
+
+        if d["dev"]:
+            Row(panel, "IP LOCAL", d["ip4"] or "-", main=True)
+            self.pub = Row(panel, "IP PÚBLICO", "clique para ver", on_click=self.on_public)
+            self.pub.icon.set_text(I_GLOBE); self.pub.btn.set_tooltip_text("Buscar o IP público (internet)")
+            self.pub_loaded = False
+            if d["ip6"]: Row(panel, "IPV6", d["ip6"])
+            Row(panel, "GATEWAY (ROTEADOR)", d["gw"] or "-")
+            Row(panel, "INTERFACE", d["dev"] + (f"  ·  {d['speed']}" if d["speed"] else ""))
+
+        foot = Gtk.Box(); foot.set_margin_top(4)
+        adv = Gtk.Button(label=f"Mais opções  {I_GEAR}"); adv.get_style_context().add_class("link")
+        adv.connect("clicked", lambda *a: (subprocess.Popen(["nm-connection-editor"]), cleanup()))
+        foot.pack_end(adv, False, False, 0)
+        panel.pack_start(foot, False, False, 0)
+
+        self.connect("key-press-event", lambda w, e: cleanup() if e.keyval == Gdk.KEY_Escape else None)
+        self.inside, self.leave_id = False, None
+        self.connect("enter-notify-event", self.on_enter)
+        self.connect("leave-notify-event", self.on_leave)
+        self.connect("destroy", cleanup)
+
+    def on_public(self, *_):
+        if self.pub_loaded: return self.pub.on_copy()
+        self.pub.set("buscando...")
+        def work():
+            ip = run("curl", "-fsS", "--max-time", "5", "https://api.ipify.org")
+            GLib.idle_add(self.got_public, ip)
+        threading.Thread(target=work, daemon=True).start()
+
+    def got_public(self, ip):
+        if ip:
+            self.pub_loaded = True; self.pub.set(ip); self.pub.icon.set_text(I_COPY)
+            self.pub.btn.set_tooltip_text("Clique para copiar")
+            self.pub.on_copy()
+        else:
+            self.pub.set("sem resposta, clique de novo")
+        return False
+
+    def on_enter(self, w, e):
+        self.inside = True
+        if self.leave_id: GLib.source_remove(self.leave_id); self.leave_id = None
+    def on_leave(self, w, e):
+        if e.detail == Gdk.NotifyType.INFERIOR or e.mode != Gdk.CrossingMode.NORMAL: return
+        if self.inside and not self.leave_id:
+            self.leave_id = GLib.timeout_add(500, cleanup)
+
+win = Flyout()
+win.show_all()
+Gtk.main()

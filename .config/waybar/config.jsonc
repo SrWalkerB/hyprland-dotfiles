@@ -7,12 +7,14 @@
   "margin-left": 8,
   "margin-right": 8,
   "modules-left": [
-    "hyprland/workspaces"
-  ],
-  "modules-center": [
+    "hyprland/workspaces",
     "custom/media-prev",
     "mpris",
     "custom/media-next"
+  ],
+  "modules-center": [
+    "clock#date",
+    "clock#time"
   ],
   "modules-right": [
     "idle_inhibitor",
@@ -22,8 +24,6 @@
     "memory",
     "network",
     "pulseaudio",
-    "clock#date",
-    "clock#time",
     "group/tray-expander",
     "custom/notifications",
     "custom/settings",
@@ -104,7 +104,8 @@
     "tooltip-format-ethernet": "Cabo: {ifname}\nIP: {ipaddr}",
     "tooltip-format-wifi": "Wi-Fi: {essid} ({signalStrength}%)\nIP: {ipaddr}",
     "tooltip-format-disconnected": "Sem internet",
-    "on-click": "nm-connection-editor"
+    "on-click": "~/.local/bin/network-flyout",
+    "on-click-right": "nm-connection-editor"
   },
   "pulseaudio": {
     "format": "{icon}  {volume}%",

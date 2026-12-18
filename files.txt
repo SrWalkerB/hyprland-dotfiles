@@ -21,6 +21,7 @@
 .local/bin/audio-output
 .local/bin/clipboard-history
 .local/bin/launcher
+.local/bin/network-flyout
 .local/bin/rmenu
 .local/bin/screenshot
 .local/bin/sound-flyout
