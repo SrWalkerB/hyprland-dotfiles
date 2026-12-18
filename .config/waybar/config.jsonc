@@ -163,7 +163,7 @@
       "normal": "",
       "paused": ""
     },
-    "on-click": "dunstctl history-pop",
+    "on-click": "~/.local/bin/notif-flyout",
     "on-click-right": "dunstctl set-paused toggle",
     "on-click-middle": "dunstctl history-clear"
   },

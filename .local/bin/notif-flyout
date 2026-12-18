@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Central de notificacoes (clique no sino da barra): lista todo o historico do dunst
+empilhado, com rolagem. X apaga uma, "Limpar" apaga todas, sino liga/desliga o nao perturbe.
+Rodar de novo fecha."""
+import os, re, sys, json, glob, signal, subprocess, time
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, GtkLayerShell, Pango
+
+RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+PIDFILE = f"{RUN}/notif-flyout.pid"
+try:
+    old = int(open(PIDFILE).read()); os.kill(old, signal.SIGTERM); os.remove(PIDFILE); sys.exit(0)
+except (FileNotFoundError, ValueError, ProcessLookupError):
+    pass
+for pf in glob.glob(f"{RUN}/*-flyout.pid"):          # fecha outros paineis abertos
+    try: os.kill(int(open(pf).read()), signal.SIGTERM)
+    except Exception: pass
+    try: os.remove(pf)
+    except Exception: pass
+open(PIDFILE, "w").write(str(os.getpid()))
+
+WIDTH = 380
+I_BELL, I_BELL_OFF, I_X, I_TRASH, I_EMPTY = chr(0xF0F3), chr(0xF1F6), chr(0xF00D), chr(0xF1F8), chr(0xF009C)
+
+def dctl(*args):
+    try: return subprocess.check_output(["dunstctl", *args], text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception: return ""
+
+def history():
+    try: data = json.loads(dctl("history") or "{}").get("data", [[]])[0]
+    except Exception: return []
+    out = []
+    for n in data:
+        g = lambda k: (n.get(k) or {}).get("data", "")
+        out.append({"id": g("id"), "app": g("appname"), "summary": g("summary"), "body": g("body"),
+                    "icon": g("icon_path"), "ts": g("timestamp"), "urgency": g("urgency")})
+    return out
+
+def uptime():
+    try: return float(open("/proc/uptime").read().split()[0])
+    except Exception: return time.monotonic()
+
+def ago(ts):
+    s = max(0, int(uptime() - ts / 1e6))
+    if s < 60: return "agora"
+    if s < 3600: return f"há {s // 60} min"
+    if s < 86400: return f"há {s // 3600} h"
+    return f"há {s // 86400} d"
+
+def clean(t):
+    t = re.sub(r"<[^>]+>", "", t or "")
+    return t.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"').strip()
+
+def margin_right():
+    try:
+        cx = json.loads(subprocess.check_output(["hyprctl", "-j", "cursorpos"]))["x"]
+        mons = json.loads(subprocess.check_output(["hyprctl", "-j", "monitors"]))
+        m = next((m for m in mons if m["x"] <= cx < m["x"] + m["width"] / m["scale"]), mons[0])
+        w = m["width"] / m["scale"]
+        mr = int(m["x"] + w - cx - WIDTH / 2)
+        return max(8, min(mr, int(w - WIDTH - 8)))
+    except Exception:
+        return 60
+
+CSS = b"""
+* { font-family: "JetBrainsMono Nerd Font", monospace; }
+window { background-color: transparent; }
+#panel { background-color: rgba(12, 18, 28, 0.95); border: 1px solid rgba(56,189,248,0.28);
+         border-radius: 16px; padding: 14px 12px 12px 12px; }
+.title   { font-size: 13px; color: #e0f2fe; font-weight: bold; }
+.count   { font-size: 10px; color: #5f8fae; }
+.app     { font-size: 9px; color: #5f8fae; }
+.summary { font-size: 11px; color: #e0f2fe; font-weight: bold; }
+.body    { font-size: 10px; color: #9cc9e6; }
+.time    { font-size: 9px; color: #5f8fae; }
+.empty   { font-size: 11px; color: #5f8fae; }
+.emptyicon { font-size: 30px; color: #1e3a52; }
+.card { background: rgba(56,189,248,0.05); border: 1px solid rgba(56,189,248,0.12);
+        border-radius: 12px; padding: 10px 10px 10px 12px; }
+.card:hover { background: rgba(56,189,248,0.09); }
+.card.critical { border-color: rgba(248,113,113,0.6); }
+button { background: transparent; border: none; box-shadow: none; outline: none; }
+button.flat { padding: 0; min-width: 26px; min-height: 26px; color: #38bdf8; font-size: 14px; border-radius: 8px; }
+button.flat:hover { background: rgba(56,189,248,0.10); }
+button.flat.off { color: #f87171; }
+button.x { padding: 0; min-width: 20px; min-height: 20px; color: #3b4f66; font-size: 11px; border-radius: 6px; }
+button.x:hover { color: #f87171; background: rgba(248,113,113,0.10); }
+button.link { padding: 2px 8px; color: #5f8fae; font-size: 10px; border-radius: 6px; }
+button.link:hover { color: #7dd3fc; background: rgba(56,189,248,0.08); }
+scrollbar { background: transparent; border: none; }
+scrollbar slider { background: rgba(56,189,248,0.25); border-radius: 4px; min-width: 4px; border: none; }
+"""
+
+def lbl(text="", cls="body", xalign=0.0, wrap=False, lines=0):
+    l = Gtk.Label(label=text, xalign=xalign)
+    l.get_style_context().add_class(cls)
+    if wrap:
+        l.set_line_wrap(True); l.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        l.set_max_width_chars(36)
+        if lines: l.set_lines(lines); l.set_ellipsize(Pango.EllipsizeMode.END)
+    else:
+        l.set_ellipsize(Pango.EllipsizeMode.END)
+    return l
+
+def icon_for(n):
+    path = n["icon"]
+    try:
+        if path and os.path.isfile(path):
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 36, 36, True)
+            return Gtk.Image.new_from_pixbuf(pb)
+    except Exception: pass
+    theme = Gtk.IconTheme.get_default()
+    name = next((c for c in (path, n["app"].lower(), "dialog-information") if c and theme.has_icon(c)), "dialog-information")
+    img = Gtk.Image.new_from_icon_name(name, Gtk.IconSize.DND); img.set_pixel_size(32)
+    return img
+
+def cleanup(*_):
+    try: os.remove(PIDFILE)
+    except FileNotFoundError: pass
+    Gtk.main_quit()
+
+signal.signal(signal.SIGTERM, lambda *a: GLib.idle_add(cleanup))
+
+class Flyout(Gtk.Window):
+    def __init__(self):
+        super().__init__()
+        prov = Gtk.CssProvider(); prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        vis = self.get_screen().get_rgba_visual()
+        if vis: self.set_visual(vis)
+        self.set_app_paintable(True)
+        GtkLayerShell.init_for_window(self)
+        GtkLayerShell.set_namespace(self, "flyout")
+        GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+        GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 6)
+        GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, margin_right())
+        GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        panel.set_name("panel"); panel.set_size_request(WIDTH, -1); self.add(panel)
+
+        head = Gtk.Box(spacing=6); head.set_margin_start(4)
+        tc = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        tc.pack_start(lbl("Notificações", "title"), False, False, 0)
+        self.count = lbl("", "count"); tc.pack_start(self.count, False, False, 0)
+        head.pack_start(tc, True, True, 0)
+        self.dnd = Gtk.Button(); self.dnd.get_style_context().add_class("flat")
+        self.dnd.connect("clicked", self.on_dnd); head.pack_end(self.dnd, False, False, 0)
+        clear = Gtk.Button(label=f"{I_TRASH}  Limpar"); clear.get_style_context().add_class("link")
+        clear.connect("clicked", self.on_clear); clear.set_valign(Gtk.Align.CENTER)
+        head.pack_end(clear, False, False, 0)
+        panel.pack_start(head, False, False, 0)
+
+        self.scroll = Gtk.ScrolledWindow()
+        self.scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scroll.set_propagate_natural_height(True)
+        self.scroll.set_max_content_height(560)
+        self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.scroll.add(self.list)
+        panel.pack_start(self.scroll, True, True, 0)
+
+        self.connect("key-press-event", lambda w, e: cleanup() if e.keyval == Gdk.KEY_Escape else None)
+        self.inside, self.leave_id = False, None
+        self.connect("enter-notify-event", self.on_enter)
+        self.connect("leave-notify-event", self.on_leave)
+        self.connect("destroy", cleanup)
+
+        dctl("close-all")          # tira os toasts da tela: agora estao todos aqui
+        self.sig = None
+        self.refresh()
+        GLib.timeout_add_seconds(2, self.refresh)
+
+    def update_dnd(self):
+        paused = dctl("is-paused") == "true"
+        self.dnd.set_label(I_BELL_OFF if paused else I_BELL)
+        sc = self.dnd.get_style_context(); (sc.add_class if paused else sc.remove_class)("off")
+        self.dnd.set_tooltip_text("Não perturbe LIGADO (clique para desligar)" if paused else "Não perturbe (clique para ligar)")
+
+    def refresh(self):
+        self.update_dnd()
+        hs = history()
+        sig = [(n["id"], ago(n["ts"])) for n in hs]
+        if sig == self.sig: return True
+        self.sig = sig
+        for c in self.list.get_children(): self.list.remove(c)
+        self.count.set_text(f"{len(hs)} no histórico" if hs else "")
+        if not hs:
+            e = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6); e.set_margin_top(18); e.set_margin_bottom(18)
+            e.pack_start(lbl(I_BELL, "emptyicon", 0.5), False, False, 0)
+            e.pack_start(lbl("Nenhuma notificação", "empty", 0.5), False, False, 0)
+            self.list.pack_start(e, False, False, 0)
+        for n in hs:
+            self.list.pack_start(self.card(n), False, False, 0)
+        self.list.show_all()
+        GLib.idle_add(self.fit)
+        return True
+
+    def fit(self):
+        # altura da lista = conteudo, ate 560px (depois disso rola)
+        h = self.list.get_preferred_height()[1]
+        self.scroll.set_min_content_height(min(h, 560))
+        self.resize(1, 1)
+        return False
+
+    def card(self, n):
+        box = Gtk.Box(spacing=12); sc = box.get_style_context(); sc.add_class("card")
+        if n["urgency"] == "CRITICAL": sc.add_class("critical")
+        ic = icon_for(n); ic.set_valign(Gtk.Align.START); ic.set_size_request(40, -1)
+        box.pack_start(ic, False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        top = Gtk.Box(spacing=6)
+        top.pack_start(lbl(clean(n["summary"]) or n["app"], "summary"), True, True, 0)
+        top.pack_end(lbl(ago(n["ts"]), "time", 1.0), False, False, 0)
+        col.pack_start(top, False, False, 0)
+        body = clean(n["body"])
+        if body: col.pack_start(lbl(body, "body", 0, True, 3), False, False, 0)
+        if n["app"] and n["app"] not in ("notify-send",): col.pack_start(lbl(n["app"], "app"), False, False, 0)
+        box.pack_start(col, True, True, 0)
+        x = Gtk.Button(label=I_X); x.get_style_context().add_class("x"); x.set_valign(Gtk.Align.START)
+        x.set_tooltip_text("Apagar")
+        x.connect("clicked", lambda *a: (dctl("history-rm", str(n["id"])), self.force()))
+        box.pack_end(x, False, False, 0)
+        return box
+
+    def force(self):
+        self.sig = None; self.refresh()
+
+    def on_clear(self, *_):
+        dctl("history-clear"); self.force()
+
+    def on_dnd(self, *_):
+        dctl("set-paused", "toggle"); self.update_dnd()
+
+    def on_enter(self, w, e):
+        self.inside = True
+        if self.leave_id: GLib.source_remove(self.leave_id); self.leave_id = None
+    def on_leave(self, w, e):
+        if e.detail == Gdk.NotifyType.INFERIOR or e.mode != Gdk.CrossingMode.NORMAL: return
+        if self.inside and not self.leave_id:
+            self.leave_id = GLib.timeout_add(500, cleanup)
+
+win = Flyout()
+win.show_all()
+Gtk.main()
