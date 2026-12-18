@@ -5,6 +5,17 @@ SUPER + Q               Abrir terminal (kitty)
 SUPER + E               Gerenciador de arquivos (Dolphin)
 SUPER + K               Esta lista de atalhos
 SUPER + I               Configuracoes (som, rede, tema, papel de parede...)
+──────────── TERMINAL (kitty) ────────────
+CTRL + SHIFT + D        Dividir para o lado
+CTRL + SHIFT + -        Dividir para baixo
+ALT + Setas             Trocar de painel
+CTRL + ALT + Setas      Redimensionar painel
+CTRL + SHIFT + R        Girar divisao (lado / baixo)
+CTRL + SHIFT + Z        Zoom no painel (e volta)
+CTRL + SHIFT + W        Fechar painel
+CTRL + SHIFT + T        Nova aba (na mesma pasta)
+CTRL + SHIFT + Setas    Trocar de aba
+CTRL + = / CTRL + -     Aumentar / diminuir fonte
 ──────────── JANELAS ────────────
 ALT + TAB               Ver janelas abertas e pular para uma
 SUPER + TAB             Ver janelas abertas (igual ALT + TAB)
@@ -15,6 +26,7 @@ SUPER + T               Janela flutuante / lado a lado
 SUPER + J               Trocar divisao (lado a lado / em cima e embaixo)
 SUPER + P               Pseudo-tile (janela no tamanho dela)
 SUPER + Setas           Mudar o foco entre janelas
+SUPER + SHIFT + Setas   Mover a janela para o lado / cima / baixo
 SUPER + Botao esquerdo  Arrastar janela
 SUPER + Botao direito   Redimensionar janela
 ──────────── WORKSPACES ────────────
@@ -45,18 +57,8 @@ Volume: rodinha         Subir/descer volume
 Camera                  Print (direito = tela inteira, meio = editar)
 Xicara                  Nao bloquear / nao apagar a tela
 CPU / RAM: clique       Painel do sistema (CPU, memoria, GPU, disco)
+Rede: clique            IP local/publico para copiar (direito = config. de rede)
 Setinha ‹               Mostrar apps em segundo plano
 Engrenagem              Configuracoes
 Botao desligar          Bloquear, sair, reiniciar, desligar
 Teclado (br/us)         Clique troca o layout
-──────────── TERMINAL (kitty) ────────────
-CTRL + SHIFT + \        Dividir para o lado
-CTRL + SHIFT + -        Dividir para baixo
-ALT + Setas             Trocar de painel
-CTRL + ALT + Setas      Redimensionar painel
-CTRL + SHIFT + R        Girar divisao (lado / baixo)
-CTRL + SHIFT + Z        Zoom no painel (e volta)
-CTRL + SHIFT + W        Fechar painel
-CTRL + SHIFT + T        Nova aba
-CTRL + SHIFT + Setas    Trocar de aba
-CTRL + = / CTRL + -     Aumentar / diminuir fonte
